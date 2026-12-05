@@ -12,6 +12,7 @@ frontend/dist/
 
 # Environment & Editor
 .env
+.vercel
 .vscode/
 .DS_Store
 Thumbs.db

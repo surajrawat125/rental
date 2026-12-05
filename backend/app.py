@@ -36,7 +36,7 @@ from models import (
     User,
     make_engine,
 )
-from seed import seed_database
+from seed import ensure_demo_images, seed_database
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "svg", "pdf"}
 
@@ -163,6 +163,9 @@ def create_app(test_config=None):
 
     @app.get("/uploads/<path:filename>")
     def serve_upload(filename):
+        target = upload_dir / filename
+        if not target.exists() and filename.startswith("demo-"):
+            ensure_demo_images(upload_dir)
         return send_from_directory(upload_dir, filename)
 
     @app.post("/api/uploads")
