@@ -1470,9 +1470,9 @@ def create_app(test_config=None):
         g.db.commit()
         return jsonify({"report": report.to_dict()})
 
-    # Optional production static serving when frontend is built
+    # Optional production static serving when running locally without a separate frontend server
     dist_dir = Path(__file__).resolve().parent.parent / "frontend" / "dist"
-    if dist_dir.exists():
+    if dist_dir.exists() and not os.environ.get("VERCEL"):
 
         @app.get("/")
         def serve_index():
