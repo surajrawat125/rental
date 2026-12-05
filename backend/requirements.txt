@@ -1,0 +1,8 @@
+Flask==3.0.3
+Flask-CORS==4.0.1
+SQLAlchemy==2.0.45
+greenlet==3.2.4
+PyMySQL==1.1.1
+Werkzeug==3.0.4
+python-dotenv==1.0.0
+pytest==8.4.2

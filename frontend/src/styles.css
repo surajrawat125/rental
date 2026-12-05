@@ -1,0 +1,82 @@
+:root {
+  --rm-primary: #1d4ed8;
+  --rm-primary-dark: #1e3a8a;
+  --rm-accent: #0f766e;
+  --rm-surface: #ffffff;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  color: #0f172a;
+}
+
+.rm-hero {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 52%, #0f766e 100%);
+  color: #ffffff;
+  border-radius: 1rem;
+}
+
+.rm-card {
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 0.9rem;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  overflow: hidden;
+}
+
+.rm-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
+}
+
+.rm-item-img {
+  height: 190px;
+  width: 100%;
+  object-fit: cover;
+  background-color: #e2e8f0;
+}
+
+.rm-agreement-box {
+  border: 2px dashed #94a3b8;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+}
+
+.rm-chat-list {
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.rm-chat-messages {
+  height: 390px;
+  overflow-y: auto;
+  background: #f8fafc;
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+
+.rm-bubble {
+  max-width: 78%;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.85rem;
+}
+
+.rm-bubble-me {
+  background: #1d4ed8;
+  color: #ffffff;
+  margin-left: auto;
+}
+
+.rm-bubble-peer {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.rm-stat-card {
+  border-radius: 0.85rem;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.cursor-pointer {
+  cursor: pointer;
+}
