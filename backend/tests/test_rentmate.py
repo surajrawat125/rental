@@ -95,6 +95,39 @@ def test_registration_duplicate_checks_and_verification_flow(client):
     assert v_em.status_code == 200
     assert v_em.get_json()["user"]["email_verified"] is True
 
+    # Aadhaar Card validation, duplicate detection, and OTP authentication
+    bad_aadhaar = client.post(
+        "/api/verification/send-aadhaar-otp",
+        headers=auth_headers(token),
+        json={"aadhaar_number": "12345"},
+    )
+    assert bad_aadhaar.status_code == 400
+
+    dup_aadhaar = client.post(
+        "/api/verification/send-aadhaar-otp",
+        headers=auth_headers(token),
+        json={"aadhaar_number": "234567894321"},  # Aarav's seeded Aadhaar
+    )
+    assert dup_aadhaar.status_code == 409
+
+    a_otp_res = client.post(
+        "/api/verification/send-aadhaar-otp",
+        headers=auth_headers(token),
+        json={"aadhaar_number": "2345 6789 0123"},
+    )
+    assert a_otp_res.status_code == 200
+    assert a_otp_res.get_json()["aadhaar_masked"] == "XXXX-XXXX-0123"
+    a_otp = a_otp_res.get_json()["demo_otp"]
+
+    v_aadhaar = client.post(
+        "/api/verification/verify-aadhaar-otp",
+        headers=auth_headers(token),
+        json={"otp": a_otp},
+    )
+    assert v_aadhaar.status_code == 200
+    assert v_aadhaar.get_json()["user"]["aadhaar_verified"] is True
+    assert v_aadhaar.get_json()["user"]["aadhaar_masked"] == "XXXX-XXXX-0123"
+
     # Submit Student ID
     id_res = client.post(
         "/api/verification/submit-student-id",
@@ -104,7 +137,7 @@ def test_registration_duplicate_checks_and_verification_flow(client):
     assert id_res.status_code == 200
     assert id_res.get_json()["user"]["student_id_status"] == "pending"
 
-    # Admin approves Student ID
+    # Admin approves Student ID -> unlocks verified status
     admin_token = login(client, "admin@rentmate.local", "Admin@123")["token"]
     ap_res = client.patch(
         f"/api/admin/users/{user_id}",

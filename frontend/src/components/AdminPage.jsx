@@ -241,6 +241,14 @@ export default function AdminPage({ categories, onRefreshCategories, showToast }
                         <td>
                           <div>Email: {u.email_verified ? "✓" : "✗"}</div>
                           <div>Phone: {u.phone_verified ? "✓" : "✗"}</div>
+                          <div>
+                            Aadhaar:{" "}
+                            {u.aadhaar_verified ? (
+                              <span className="text-success">✓ {u.aadhaar_masked}</span>
+                            ) : (
+                              <span className="text-muted">✗</span>
+                            )}
+                          </div>
                         </td>
                         <td>
                           <span

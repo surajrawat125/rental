@@ -1,3 +1,4 @@
+import hashlib
 import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -122,6 +123,10 @@ def seed_database(db, upload_dir: Path):
         account_status="verified",
         email_verified=True,
         phone_verified=True,
+        aadhaar_verified=True,
+        aadhaar_masked="XXXX-XXXX-0001",
+        aadhaar_hash=hashlib.sha256(b"200000000001").hexdigest(),
+        aadhaar_verified_at=datetime.utcnow(),
         student_id_status="approved",
         rating_avg=5.0,
         rating_count=1,
@@ -138,6 +143,10 @@ def seed_database(db, upload_dir: Path):
         account_status="verified",
         email_verified=True,
         phone_verified=True,
+        aadhaar_verified=True,
+        aadhaar_masked="XXXX-XXXX-4321",
+        aadhaar_hash=hashlib.sha256(b"234567894321").hexdigest(),
+        aadhaar_verified_at=datetime.utcnow(),
         student_id_status="approved",
         student_id_doc="/uploads/demo-laptop.svg",
         rating_avg=4.8,
@@ -155,6 +164,10 @@ def seed_database(db, upload_dir: Path):
         account_status="verified",
         email_verified=True,
         phone_verified=True,
+        aadhaar_verified=True,
+        aadhaar_masked="XXXX-XXXX-5678",
+        aadhaar_hash=hashlib.sha256(b"345678905678").hexdigest(),
+        aadhaar_verified_at=datetime.utcnow(),
         student_id_status="approved",
         student_id_doc="/uploads/demo-camera.svg",
         rating_avg=4.9,
@@ -172,6 +185,10 @@ def seed_database(db, upload_dir: Path):
         account_status="verified",
         email_verified=True,
         phone_verified=True,
+        aadhaar_verified=True,
+        aadhaar_masked="XXXX-XXXX-9012",
+        aadhaar_hash=hashlib.sha256(b"456789019012").hexdigest(),
+        aadhaar_verified_at=datetime.utcnow(),
         student_id_status="approved",
         student_id_doc="/uploads/demo-bicycle.svg",
         rating_avg=4.6,

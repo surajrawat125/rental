@@ -41,6 +41,13 @@ class User(Base):
     )  # pending_verification | verified | suspended | deactivated
     email_verified = Column(Boolean, nullable=False, default=False)
     phone_verified = Column(Boolean, nullable=False, default=False)
+    aadhaar_masked = Column(String(20), default="")
+    aadhaar_hash = Column(String(64), nullable=True, unique=True, index=True)
+    aadhaar_verified = Column(Boolean, nullable=False, default=False)
+    aadhaar_doc = Column(Text, default="")
+    aadhaar_otp = Column(String(16), default="")
+    aadhaar_otp_expires_at = Column(DateTime, nullable=True)
+    aadhaar_verified_at = Column(DateTime, nullable=True)
     student_id_status = Column(
         String(32), nullable=False, default="not_submitted"
     )  # not_submitted | pending | approved | rejected
@@ -66,6 +73,7 @@ class User(Base):
             "account_status": self.account_status,
             "email_verified": self.email_verified,
             "phone_verified": self.phone_verified,
+            "aadhaar_verified": self.aadhaar_verified,
             "student_id_status": self.student_id_status,
             "rating_avg": round(self.rating_avg or 0.0, 2),
             "rating_count": self.rating_count or 0,
@@ -81,6 +89,11 @@ class User(Base):
                 "student_id_number": self.student_id_number,
                 "student_id_doc": self.student_id_doc,
                 "student_id_notes": self.student_id_notes,
+                "aadhaar_masked": self.aadhaar_masked,
+                "aadhaar_doc": self.aadhaar_doc,
+                "aadhaar_verified_at": (
+                    self.aadhaar_verified_at.isoformat() if self.aadhaar_verified_at else None
+                ),
                 "violation_count": self.violation_count,
             }
         )

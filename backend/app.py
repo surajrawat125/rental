@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import random
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from flask import Flask, g, jsonify, request, send_from_directory
 from flask_cors import CORS
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import scoped_session, sessionmaker
 from werkzeug.utils import secure_filename
 
@@ -50,6 +51,29 @@ def parse_date(value: str):
     return datetime.strptime(value, "%Y-%m-%d").date()
 
 
+def _ensure_aadhaar_columns(engine):
+    """Add Aadhaar columns safely to existing SQLite databases."""
+    if not str(engine.url).startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
+        alters = [
+            ("aadhaar_masked", "VARCHAR(20) DEFAULT ''"),
+            ("aadhaar_hash", "VARCHAR(64)"),
+            ("aadhaar_verified", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("aadhaar_doc", "TEXT DEFAULT ''"),
+            ("aadhaar_otp", "VARCHAR(16) DEFAULT ''"),
+            ("aadhaar_otp_expires_at", "DATETIME"),
+            ("aadhaar_verified_at", "DATETIME"),
+        ]
+        for col_name, col_def in alters:
+            if col_name not in cols:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}"))
+        conn.execute(
+            text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_aadhaar_hash ON users (aadhaar_hash)")
+        )
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_object(Config)
@@ -63,6 +87,7 @@ def create_app(test_config=None):
 
     engine = make_engine(app.config["DATABASE_URL"])
     Base.metadata.create_all(engine)
+    _ensure_aadhaar_columns(engine)
     session_factory = scoped_session(sessionmaker(bind=engine, autoflush=False))
 
     # Seed initial demo data if database is empty (skip only if explicitly disabled)
@@ -232,7 +257,7 @@ def create_app(test_config=None):
             user.id,
             "verification",
             "Complete Student Verification",
-            "Verify your mobile OTP, email code, and submit your Student ID to unlock renting and listing.",
+            "Verify your mobile OTP, email code, Aadhaar card OTP, and Student ID to unlock renting and listing.",
             "/verification",
         )
         g.db.commit()
@@ -287,7 +312,16 @@ def create_app(test_config=None):
         g.db.commit()
         return jsonify({"user": user.to_private_dict()})
 
-    # -------------------- Verification (OTP, Email, Student ID) --------------------
+    # -------------------- Verification (OTP, Email, Aadhaar, Student ID) --------------------
+
+    def maybe_auto_verify_user(user: User):
+        if (
+            user.phone_verified
+            and user.email_verified
+            and user.aadhaar_verified
+            and user.student_id_status == "approved"
+        ):
+            user.account_status = "verified"
 
     @app.post("/api/verification/send-phone-otp")
     @login_required
@@ -317,8 +351,7 @@ def create_app(test_config=None):
             return jsonify({"error": "Invalid OTP code."}), 400
         user.phone_verified = True
         user.phone_otp = ""
-        if user.email_verified and user.student_id_status == "approved":
-            user.account_status = "verified"
+        maybe_auto_verify_user(user)
         g.db.commit()
         return jsonify({"message": "Mobile number verified.", "user": user.to_private_dict()})
 
@@ -346,10 +379,96 @@ def create_app(test_config=None):
             return jsonify({"error": "Invalid email verification code."}), 400
         user.email_verified = True
         user.email_code = ""
-        if user.phone_verified and user.student_id_status == "approved":
-            user.account_status = "verified"
+        maybe_auto_verify_user(user)
         g.db.commit()
         return jsonify({"message": "Email verified.", "user": user.to_private_dict()})
+
+    @app.post("/api/verification/send-aadhaar-otp")
+    @login_required
+    def send_aadhaar_otp():
+        user = g.current_user
+        data = request.get_json(silent=True) or {}
+        raw_num = re.sub(r"[\s-]+", "", (data.get("aadhaar_number") or "").strip())
+        doc_url = (data.get("aadhaar_doc") or "").strip()
+
+        if not re.fullmatch(r"[2-9]\d{11}", raw_num) or len(set(raw_num)) == 1:
+            return (
+                jsonify(
+                    {
+                        "error": "Enter a valid 12-digit Aadhaar number (starts with 2-9, not all identical digits)."
+                    }
+                ),
+                400,
+            )
+
+        aadhaar_hash = hashlib.sha256(raw_num.encode("utf-8")).hexdigest()
+        existing = (
+            g.db.query(User)
+            .filter(User.aadhaar_hash == aadhaar_hash, User.id != user.id)
+            .first()
+        )
+        if existing:
+            return (
+                jsonify({"error": "This Aadhaar number is already linked to another account."}),
+                409,
+            )
+
+        otp = f"{random.randint(100000, 999999)}"
+        user.aadhaar_masked = f"XXXX-XXXX-{raw_num[-4:]}"
+        user.aadhaar_hash = aadhaar_hash
+        if doc_url:
+            user.aadhaar_doc = doc_url
+        user.aadhaar_otp = otp
+        user.aadhaar_otp_expires_at = datetime.utcnow() + timedelta(minutes=10)
+        g.db.commit()
+        return jsonify(
+            {
+                "message": f"Aadhaar OTP sent to mobile linked with {user.aadhaar_masked}.",
+                "aadhaar_masked": user.aadhaar_masked,
+                "demo_otp": otp,
+                "expires_in_minutes": 10,
+                "user": user.to_private_dict(),
+            }
+        )
+
+    @app.post("/api/verification/verify-aadhaar-otp")
+    @login_required
+    def verify_aadhaar_otp():
+        user = g.current_user
+        data = request.get_json(silent=True) or {}
+        otp = (data.get("otp") or "").strip()
+        if (
+            not user.aadhaar_otp
+            or not user.aadhaar_otp_expires_at
+            or datetime.utcnow() > user.aadhaar_otp_expires_at
+        ):
+            return (
+                jsonify(
+                    {"error": "Aadhaar OTP expired or not requested. Please request a new OTP."}
+                ),
+                400,
+            )
+        if otp != user.aadhaar_otp:
+            return jsonify({"error": "Invalid Aadhaar OTP code."}), 400
+
+        user.aadhaar_verified = True
+        user.aadhaar_otp = ""
+        user.aadhaar_verified_at = datetime.utcnow()
+        maybe_auto_verify_user(user)
+        notify(
+            user.id,
+            "verification",
+            "Aadhaar Card Authenticated",
+            f"Aadhaar {user.aadhaar_masked} verified successfully via OTP.",
+            "/verification",
+        )
+        g.db.commit()
+        return jsonify(
+            {
+                "message": "Aadhaar card authenticated successfully.",
+                "user": user.to_private_dict(),
+            }
+        )
 
     @app.post("/api/verification/submit-student-id")
     @login_required
@@ -1300,15 +1419,20 @@ def create_app(test_config=None):
             user.student_id_status = "approved"
             user.email_verified = True
             user.phone_verified = True
-            user.account_status = "verified"
+            if user.aadhaar_verified:
+                user.account_status = "verified"
             if note:
                 user.student_id_notes = note
             notify(
                 user.id,
                 "verification",
-                "Student Verification Approved",
-                "Your student account is now verified. You can list and rent items!",
-                "/browse",
+                "Student ID Approved",
+                (
+                    "Your student account is now verified. You can list and rent items!"
+                    if user.account_status == "verified"
+                    else "Student ID approved! Complete Aadhaar Card OTP verification to unlock renting and listing."
+                ),
+                "/browse" if user.account_status == "verified" else "/verification",
             )
         elif action == "reject_id":
             user.student_id_status = "rejected"
@@ -1331,7 +1455,16 @@ def create_app(test_config=None):
                 return jsonify({"error": "Cannot deactivate an admin account."}), 400
             user.account_status = "deactivated"
         elif action == "activate":
-            user.account_status = "verified" if user.student_id_status == "approved" else "pending_verification"
+            user.account_status = (
+                "verified"
+                if (
+                    user.phone_verified
+                    and user.email_verified
+                    and user.aadhaar_verified
+                    and user.student_id_status == "approved"
+                )
+                else "pending_verification"
+            )
         else:
             return jsonify({"error": "Invalid user action."}), 400
 

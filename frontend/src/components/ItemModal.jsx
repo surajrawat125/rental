@@ -171,6 +171,11 @@ export default function ItemModal({
                               title="Verified Student"
                             ></i>
                           )}
+                          {item.owner?.aadhaar_verified && (
+                            <span className="badge bg-success-subtle text-success ms-2">
+                              <i className="bi bi-person-vcard me-1"></i>Aadhaar Verified
+                            </span>
+                          )}
                         </div>
                         <div className="small text-muted">
                           {item.owner?.institution_info || "Student Member"} ·{" "}
