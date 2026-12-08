@@ -100,7 +100,7 @@ export default function ListingsPage({ user, categories, onRefreshItems, onNavig
           method: "POST",
           body: JSON.stringify(payload),
         });
-        showToast("New item listed for rent!", "success");
+        showToast("Listing submitted! It will go live once approved by Admin.", "success");
       }
       setShowForm(false);
       await loadMyItems();
@@ -322,21 +322,41 @@ export default function ListingsPage({ user, categories, onRefreshItems, onNavig
               <div className="card border-0 shadow-sm rounded-4 h-100 overflow-hidden">
                 <img src={item.images?.[0]} alt={item.name} className="rm-item-img" />
                 <div className="card-body d-flex flex-column">
-                  <div className="d-flex justify-content-between align-items-center mb-1">
+                  <div className="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
                     <span className="badge bg-primary-subtle text-primary">{item.category_name}</span>
-                    <span
-                      className={`badge ${
-                        item.availability_status === "available"
-                          ? "bg-success"
-                          : item.availability_status === "rented"
-                          ? "bg-warning text-dark"
-                          : "bg-secondary"
-                      }`}
-                    >
-                      {item.availability_status}
-                    </span>
+                    <div className="d-flex gap-1">
+                      <span
+                        className={`badge ${
+                          item.approval_status === "approved"
+                            ? "bg-success-subtle text-success"
+                            : item.approval_status === "rejected"
+                            ? "bg-danger-subtle text-danger"
+                            : "bg-warning text-dark"
+                        }`}
+                      >
+                        {item.approval_status === "approved"
+                          ? "Admin Approved"
+                          : item.approval_status === "rejected"
+                          ? "Rejected"
+                          : "Pending Admin Approval"}
+                      </span>
+                      <span
+                        className={`badge ${
+                          item.availability_status === "available"
+                            ? "bg-success"
+                            : item.availability_status === "rented"
+                            ? "bg-warning text-dark"
+                            : "bg-secondary"
+                        }`}
+                      >
+                        {item.availability_status}
+                      </span>
+                    </div>
                   </div>
                   <h6 className="fw-bold">{item.name}</h6>
+                  {item.approval_note && item.approval_status !== "approved" && (
+                    <div className="small text-danger mb-1">Note: {item.approval_note}</div>
+                  )}
                   <div className="small text-muted mb-2">
                     {formatINR(item.daily_price)}/day · Deposit {formatINR(item.security_deposit)}
                   </div>

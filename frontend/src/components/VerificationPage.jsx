@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { apiRequest, uploadFile } from "../api";
+import OtpDeliveryCard from "./OtpDeliveryCard";
 
 export default function VerificationPage({ user, onUserUpdated, showToast }) {
   const [phoneOtp, setPhoneOtp] = useState("");
@@ -74,7 +75,7 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
       });
       onUserUpdated(res.user);
       setDemoEmailCode("");
-      showToast("Email address verified!", "success");
+      showToast("Gmail / Email address verified!", "success");
     } catch (err) {
       showToast(err.message, "danger");
     } finally {
@@ -174,34 +175,56 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
     }
   };
 
+  const completedCount = [
+    user.phone_verified,
+    user.email_verified,
+    user.aadhaar_verified,
+    user.student_id_status === "approved",
+  ].filter(Boolean).length;
+  const pct = Math.round((completedCount / 4) * 100);
+
   return (
     <div className="py-2">
-      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
-          <h3 className="fw-bold mb-1">Student Verification & Security</h3>
+          <h3 className="fw-bold mb-1">Student Verification & Aadhaar Authentication</h3>
           <p className="text-muted small mb-0">
-            Complete all four checks (Mobile OTP, Email, Aadhaar Card + OTP, and Student ID) to
-            unlock listing items and sending rental requests.
+            SMS & Gmail OTP codes appear directly in the delivery cards below for instant
+            verification.
           </p>
         </div>
-        <div>
-          <span
-            className={`badge fs-6 px-3 py-2 ${
-              user.account_status === "verified" ? "bg-success" : "bg-warning text-dark"
-            }`}
-          >
-            Account Status: {user.account_status.replace("_", " ").toUpperCase()}
+        <span
+          className={`badge fs-6 px-3 py-2 ${
+            user.account_status === "verified" ? "bg-success" : "bg-warning text-dark"
+          }`}
+        >
+          Account Status: {user.account_status.replace("_", " ").toUpperCase()}
+        </span>
+      </div>
+
+      {/* Progress Visualization */}
+      <div className="card border-0 shadow-sm rounded-4 p-3 mb-4">
+        <div className="d-flex justify-content-between small fw-semibold mb-1">
+          <span>Verification Progress</span>
+          <span>
+            {completedCount} of 4 checks complete ({pct}%)
           </span>
+        </div>
+        <div className="progress" style={{ height: "10px" }}>
+          <div
+            className={`progress-bar ${pct === 100 ? "bg-success" : "bg-primary"}`}
+            style={{ width: `${pct}%` }}
+          ></div>
         </div>
       </div>
 
       <div className="row g-4">
-        {/* Step 1: Mobile OTP */}
+        {/* Step 1: Mobile SMS OTP */}
         <div className="col-md-6">
           <div className="card border-0 shadow-sm rounded-4 h-100">
             <div className="card-body p-4">
               <div className="d-flex justify-content-between align-items-center mb-2">
-                <h5 className="fw-bold mb-0">1. Mobile OTP Verification</h5>
+                <h5 className="fw-bold mb-0">1. Mobile SMS OTP</h5>
                 {user.phone_verified ? (
                   <span className="badge bg-success">Verified</span>
                 ) : (
@@ -217,18 +240,20 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                     onClick={sendOtp}
                     disabled={busy}
                   >
-                    Send OTP Code
+                    <i className="bi bi-chat-square-text me-1"></i>Send SMS OTP
                   </button>
-                  {demoOtp && (
-                    <div className="alert alert-info py-2 small">
-                      Demo OTP (local mode): <strong>{demoOtp}</strong>
-                    </div>
-                  )}
+                  <OtpDeliveryCard
+                    channel="sms"
+                    recipient={user.phone}
+                    code={demoOtp}
+                    messageText="RentMate Mobile Verification SMS OTP:"
+                    onUseCode={(c) => setPhoneOtp(c)}
+                  />
                   <form onSubmit={verifyOtp} className="input-group">
                     <input
                       type="text"
                       className="form-control"
-                      placeholder="Enter 6-digit OTP"
+                      placeholder="Enter 6-digit SMS OTP"
                       value={phoneOtp}
                       onChange={(e) => setPhoneOtp(e.target.value)}
                       required
@@ -240,19 +265,20 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                 </>
               ) : (
                 <div className="text-success small">
-                  <i className="bi bi-check-circle-fill me-1"></i>Mobile number verified via OTP.
+                  <i className="bi bi-check-circle-fill me-1"></i>Mobile number verified via SMS
+                  OTP.
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {/* Step 2: Email Verification */}
+        {/* Step 2: Gmail / Email Verification */}
         <div className="col-md-6">
           <div className="card border-0 shadow-sm rounded-4 h-100">
             <div className="card-body p-4">
               <div className="d-flex justify-content-between align-items-center mb-2">
-                <h5 className="fw-bold mb-0">2. Email Verification</h5>
+                <h5 className="fw-bold mb-0">2. Gmail / Email Verification</h5>
                 {user.email_verified ? (
                   <span className="badge bg-success">Verified</span>
                 ) : (
@@ -268,13 +294,15 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                     onClick={sendEmailCode}
                     disabled={busy}
                   >
-                    Send Email Verification Code
+                    <i className="bi bi-envelope-at me-1"></i>Send Gmail / Email Code
                   </button>
-                  {demoEmailCode && (
-                    <div className="alert alert-info py-2 small">
-                      Demo Email Code (local mode): <strong>{demoEmailCode}</strong>
-                    </div>
-                  )}
+                  <OtpDeliveryCard
+                    channel="gmail"
+                    recipient={user.email}
+                    code={demoEmailCode}
+                    messageText="RentMate Gmail / Email Verification Code:"
+                    onUseCode={(c) => setEmailCode(c)}
+                  />
                   <form onSubmit={verifyEmail} className="input-group">
                     <input
                       type="text"
@@ -291,7 +319,7 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                 </>
               ) : (
                 <div className="text-success small">
-                  <i className="bi bi-check-circle-fill me-1"></i>Email address verified.
+                  <i className="bi bi-check-circle-fill me-1"></i>Gmail / Email address verified.
                 </div>
               )}
             </div>
@@ -302,15 +330,15 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
         <div className="col-12">
           <div className="card border-0 shadow-sm rounded-4">
             <div className="card-body p-4">
-              <div className="d-flex justify-content-between align-items-center mb-2">
+              <div className="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                 <div>
                   <h5 className="fw-bold mb-0">
                     <i className="bi bi-person-vcard me-2 text-primary"></i>
                     3. Aadhaar Card Authentication & OTP
                   </h5>
                   <span className="text-muted small">
-                    Only a masked Aadhaar ({user.aadhaar_masked || "XXXX-XXXX-XXXX"}) and secure
-                    hash are stored for duplicate & identity protection.
+                    Stored securely as masked Aadhaar ({user.aadhaar_masked || "XXXX-XXXX-XXXX"}) +
+                    SHA-256 duplicate protection hash.
                   </span>
                 </div>
                 {user.aadhaar_verified ? (
@@ -327,7 +355,7 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                 </div>
               ) : (
                 <div className="row g-3 mt-1">
-                  <div className="col-lg-7">
+                  <div className="col-lg-6">
                     <form onSubmit={sendAadhaarOtp} className="row g-2 align-items-end">
                       <div className="col-sm-6">
                         <label className="form-label small fw-semibold">
@@ -366,12 +394,14 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                     </form>
                   </div>
 
-                  <div className="col-lg-5">
-                    {demoAadhaarOtp && (
-                      <div className="alert alert-info py-2 small mb-2">
-                        Demo Aadhaar OTP (local mode): <strong>{demoAadhaarOtp}</strong>
-                      </div>
-                    )}
+                  <div className="col-lg-6">
+                    <OtpDeliveryCard
+                      channel="sms"
+                      recipient={`Mobile linked to Aadhaar ${user.aadhaar_masked || aadhaarNumber}`}
+                      code={demoAadhaarOtp}
+                      messageText="Aadhaar e-KYC OTP for RentMate authentication:"
+                      onUseCode={(c) => setAadhaarOtp(c)}
+                    />
                     <label className="form-label small fw-semibold">
                       Enter 6-Digit Aadhaar OTP
                     </label>
@@ -379,7 +409,7 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                       <input
                         type="text"
                         className="form-control"
-                        placeholder="Enter 6-digit OTP"
+                        placeholder="Enter 6-digit Aadhaar OTP"
                         value={aadhaarOtp}
                         onChange={(e) => setAadhaarOtp(e.target.value)}
                         required
@@ -388,11 +418,6 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
                         Verify Aadhaar OTP
                       </button>
                     </form>
-                    {user.aadhaar_masked && (
-                      <div className="small text-muted mt-1">
-                        Pending verification for: <strong>{user.aadhaar_masked}</strong>
-                      </div>
-                    )}
                   </div>
                 </div>
               )}
@@ -404,7 +429,7 @@ export default function VerificationPage({ user, onUserUpdated, showToast }) {
         <div className="col-12">
           <div className="card border-0 shadow-sm rounded-4">
             <div className="card-body p-4">
-              <div className="d-flex justify-content-between align-items-center mb-3">
+              <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                 <div>
                   <h5 className="fw-bold mb-0">4. Student ID Verification (Admin Approval)</h5>
                   <span className="text-muted small">

@@ -1,6 +1,6 @@
-# RentMate — Student Rental Sharing Platform
+# RentMate - Student Rental Sharing Platform
 
-RentMate is a peer-to-peer student rental sharing platform designed to make essential items (laptops, smartphones, bicycles, cameras, textbooks, and lab gear) affordable and accessible within a verified student ecosystem.
+RentMate - Student Rental Sharing Platform is a peer-to-peer student rental sharing platform designed to make essential items (laptops, smartphones, bicycles, cameras, textbooks, and lab gear) affordable and accessible within a verified student ecosystem.
 
 ## Tech Stack
 - **Frontend:** React.js, Bootstrap 5, Bootstrap Icons, HTML5, CSS3, JavaScript (Vite)
@@ -8,15 +8,14 @@ RentMate is a peer-to-peer student rental sharing platform designed to make esse
 - **Database:** SQLite (zero-config local default) or MySQL 8+ (via `DATABASE_URL` and `backend/schema.sql`)
 
 ## Key Features
-1. **Student Registration & Login:** Duplicate checks on email, mobile number, and Student ID.
-2. **Student Verification & Security:** OTP mobile verification, email verification, and admin-approved Student ID review. Unverified accounts are blocked from listing or renting.
-3. **Item Listing & Search:** Category filtering, keyword search, availability/condition/price filters, sorting, and image uploads.
-4. **Rental Requests & Digital Agreements:** Date-overlap prevention, automatic rental & deposit calculations, and signed Digital Rental Agreements.
-5. **Owner Management & Condition Tracking:** Pre-rental handover notes, post-rental return inspection, and automatic security deposit release/deduction.
-6. **Student Messaging:** Built-in renter–owner communication threads.
-7. **Rental History, Transactions & Reminders:** Complete rental history, transaction ledger, and automatic due/overdue return reminders.
-8. **Two-Way Reviews, Disputes & Reports:** Mutual rating system, damage/lost/unreturned disputes, and user/listing reporting.
-9. **Admin Management Console:** System monitoring KPIs, student verification queue, user suspension/activation, item moderation, dispute resolution, report handling, and category CRUD.
+1. **Student Registration, Login & Forgot Password:** Duplicate checks on email, mobile number, Aadhaar, and Student ID, plus OTP-based password reset shown directly in simulated SMS/Gmail cards.
+2. **Aadhaar Card Authentication & Student Verification:** Mobile SMS OTP, Gmail/Email code verification, 12-digit Aadhaar Card + OTP authentication (masked + SHA-256 hashed), and admin-approved Student ID review.
+3. **Admin Listing Approval & Search:** Newly listed items await Admin confirmation/approval before appearing in marketplace search; includes category, keyword, availability, condition, price filters, and sorting.
+4. **Rental Requests, Booking & Cancellation:** Date-overlap prevention, automatic rental & deposit calculations, signed Digital Rental Agreements, and booking cancellation.
+5. **User Profile Management:** Edit profile details, change password, and track verification progress.
+6. **Owner Management & Condition Tracking:** Pre-rental handover notes, post-rental return inspection, and automatic security deposit release/deduction.
+7. **Student Messaging, Reviews, Reminders & Disputes:** Renter–owner chat, two-way ratings, return reminders, and dispute/report handling.
+8. **Separate Admin Portal & Visualizations:** Dedicated Admin Console with SVG/bar visualizations, listing approval queue, full user & Aadhaar detail inspection, dispute resolution, and category CRUD.
 
 ## Running Locally
 

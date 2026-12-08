@@ -7,6 +7,7 @@ import ItemModal from "./components/ItemModal";
 import ListingsPage from "./components/ListingsPage";
 import MessagesPage from "./components/MessagesPage";
 import Navbar from "./components/Navbar";
+import ProfilePage from "./components/ProfilePage";
 import RentalsPage from "./components/RentalsPage";
 import VerificationPage from "./components/VerificationPage";
 
@@ -53,12 +54,18 @@ export default function App() {
     loadCategories();
     const token = getToken();
     if (!token) {
+      if (window.location.pathname === "/admin") {
+        setActiveTab("auth");
+      }
       setAuthChecked(true);
       return;
     }
     apiRequest("/api/auth/me")
       .then((data) => {
         setUser(data.user);
+        if (data.user.role === "admin") {
+          setActiveTab("admin");
+        }
         loadNotifications();
       })
       .catch(() => {
@@ -135,7 +142,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="container py-4 flex-grow-1">
+      <main className="container-fluid container-xxl py-4 flex-grow-1">
         {!authChecked ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary"></div>
@@ -161,6 +168,15 @@ export default function App() {
               <VerificationPage
                 user={user}
                 onUserUpdated={(u) => setUser(u)}
+                showToast={showToast}
+              />
+            )}
+
+            {activeTab === "profile" && user && (
+              <ProfilePage
+                user={user}
+                onUserUpdated={(u) => setUser(u)}
+                onNavigate={setActiveTab}
                 showToast={showToast}
               />
             )}
@@ -203,11 +219,11 @@ export default function App() {
       </main>
 
       <footer className="bg-white border-top py-3 mt-auto">
-        <div className="container d-flex flex-wrap justify-content-between align-items-center small text-muted">
+        <div className="container-fluid container-xxl d-flex flex-wrap justify-content-between align-items-center small text-muted gap-2">
           <span>
-            <strong>RentMate</strong> — Student Rental Sharing Platform
+            <strong>RentMate - Student Rental Sharing Platform</strong>
           </span>
-          <span>Verified Peer Rentals · Digital Agreements · Security Deposit Protection</span>
+          <span>Aadhaar & Student ID Verified · Admin-Approved Listings · Digital Agreements</span>
         </div>
       </footer>
 

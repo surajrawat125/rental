@@ -48,6 +48,8 @@ class User(Base):
     aadhaar_otp = Column(String(16), default="")
     aadhaar_otp_expires_at = Column(DateTime, nullable=True)
     aadhaar_verified_at = Column(DateTime, nullable=True)
+    reset_code = Column(String(32), default="")
+    reset_code_expires_at = Column(DateTime, nullable=True)
     student_id_status = Column(
         String(32), nullable=False, default="not_submitted"
     )  # not_submitted | pending | approved | rejected
@@ -135,6 +137,9 @@ class Item(Base):
     security_deposit = Column(Float, nullable=False, default=0.0)
     condition_status = Column(String(32), nullable=False, default="Good")
     availability_status = Column(String(32), nullable=False, default="available")
+    approval_status = Column(String(32), nullable=False, default="pending")  # pending | approved | rejected
+    approval_note = Column(Text, default="")
+    approved_at = Column(DateTime, nullable=True)
     pickup_location = Column(String(160), default="")
     images_json = Column(Text, nullable=False, default="[]")
     rating_avg = Column(Float, nullable=False, default=0.0)
@@ -165,6 +170,9 @@ class Item(Base):
             "security_deposit": round(float(self.security_deposit or 0), 2),
             "condition_status": self.condition_status,
             "availability_status": self.availability_status,
+            "approval_status": self.approval_status,
+            "approval_note": self.approval_note,
+            "approved_at": self.approved_at.isoformat() if self.approved_at else None,
             "pickup_location": self.pickup_location,
             "images": self.get_images(),
             "rating_avg": round(self.rating_avg or 0.0, 2),

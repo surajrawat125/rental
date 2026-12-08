@@ -147,6 +147,37 @@ def test_registration_duplicate_checks_and_verification_flow(client):
     assert ap_res.status_code == 200
     assert ap_res.get_json()["user"]["account_status"] == "verified"
 
+    # Admin inspects full user details
+    detail_res = client.get(f"/api/admin/users/{user_id}", headers=auth_headers(admin_token))
+    assert detail_res.status_code == 200
+    assert detail_res.get_json()["user"]["aadhaar_masked"] == "XXXX-XXXX-0123"
+    assert "items" in detail_res.get_json()
+
+    # Profile update + Forgot password + Reset password + Change password
+    prof_res = client.put(
+        "/api/auth/me",
+        headers=auth_headers(token),
+        json={"full_name": "Kiran Rao Updated", "department": "AI & Data"},
+    )
+    assert prof_res.status_code == 200
+    assert prof_res.get_json()["user"]["full_name"] == "Kiran Rao Updated"
+
+    fp_res = client.post("/api/auth/forgot-password", json={"identifier": "kiran@student.local"})
+    assert fp_res.status_code == 200
+    reset_code = fp_res.get_json()["demo_reset_code"]
+    rp_res = client.post(
+        "/api/auth/reset-password",
+        json={"identifier": "kiran@student.local", "code": reset_code, "new_password": "NewPassword123"},
+    )
+    assert rp_res.status_code == 200
+    new_login = login(client, "kiran@student.local", "NewPassword123")
+    cp_res = client.post(
+        "/api/auth/change-password",
+        headers=auth_headers(new_login["token"]),
+        json={"current_password": "NewPassword123", "new_password": "Password1234"},
+    )
+    assert cp_res.status_code == 200
+
 
 def test_full_rental_lifecycle_reviews_chat_and_dispute(client):
     aarav = login(client, "aarav@student.local", "Student@123")
@@ -169,11 +200,39 @@ def test_full_rental_lifecycle_reviews_chat_and_dispute(client):
         },
     )
     assert create_item.status_code == 201
+    assert create_item.get_json()["item"]["approval_status"] == "pending"
     item_id = create_item.get_json()["item"]["id"]
 
-    # Search finds the new item
+    # Pending item is NOT visible in public search and cannot be booked until Admin approves
+    search_before = client.get("/api/items?q=Mechanical").get_json()["items"]
+    assert not any(i["id"] == item_id for i in search_before)
+
+    s_date = (date.today() + timedelta(days=1)).isoformat()
+    e_date = (date.today() + timedelta(days=3)).isoformat()
+    blocked_req = client.post(
+        "/api/rentals",
+        headers=auth_headers(priya["token"]),
+        json={"item_id": item_id, "start_date": s_date, "end_date": e_date, "renter_agreed": True},
+    )
+    assert blocked_req.status_code == 400
+
+    # Admin confirms & approves the listing
+    approve_item = client.patch(
+        f"/api/admin/items/{item_id}",
+        headers=auth_headers(admin["token"]),
+        json={"action": "approve"},
+    )
+    assert approve_item.status_code == 200
+    assert approve_item.get_json()["item"]["approval_status"] == "approved"
+
+    # Search now finds the approved item
     search = client.get("/api/items?q=Mechanical").get_json()["items"]
     assert any(i["id"] == item_id for i in search)
+
+    # Admin overview includes charts
+    ov_res = client.get("/api/admin/overview", headers=auth_headers(admin["token"]))
+    assert ov_res.status_code == 200
+    assert "verification_funnel" in ov_res.get_json()["charts"]
 
     # Priya sends a chat message to Aarav
     msg_res = client.post(

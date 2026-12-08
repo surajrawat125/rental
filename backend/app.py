@@ -51,13 +51,13 @@ def parse_date(value: str):
     return datetime.strptime(value, "%Y-%m-%d").date()
 
 
-def _ensure_aadhaar_columns(engine):
-    """Add Aadhaar columns safely to existing SQLite databases."""
+def _ensure_schema_columns(engine):
+    """Add newer columns safely to existing SQLite databases."""
     if not str(engine.url).startswith("sqlite"):
         return
     with engine.begin() as conn:
-        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
-        alters = [
+        user_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
+        user_alters = [
             ("aadhaar_masked", "VARCHAR(20) DEFAULT ''"),
             ("aadhaar_hash", "VARCHAR(64)"),
             ("aadhaar_verified", "BOOLEAN NOT NULL DEFAULT 0"),
@@ -65,13 +65,25 @@ def _ensure_aadhaar_columns(engine):
             ("aadhaar_otp", "VARCHAR(16) DEFAULT ''"),
             ("aadhaar_otp_expires_at", "DATETIME"),
             ("aadhaar_verified_at", "DATETIME"),
+            ("reset_code", "VARCHAR(32) DEFAULT ''"),
+            ("reset_code_expires_at", "DATETIME"),
         ]
-        for col_name, col_def in alters:
-            if col_name not in cols:
+        for col_name, col_def in user_alters:
+            if col_name not in user_cols:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}"))
         conn.execute(
             text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_aadhaar_hash ON users (aadhaar_hash)")
         )
+
+        item_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(items)"))}
+        item_alters = [
+            ("approval_status", "VARCHAR(32) NOT NULL DEFAULT 'approved'"),
+            ("approval_note", "TEXT DEFAULT ''"),
+            ("approved_at", "DATETIME"),
+        ]
+        for col_name, col_def in item_alters:
+            if col_name not in item_cols:
+                conn.execute(text(f"ALTER TABLE items ADD COLUMN {col_name} {col_def}"))
 
 
 def create_app(test_config=None):
@@ -87,7 +99,7 @@ def create_app(test_config=None):
 
     engine = make_engine(app.config["DATABASE_URL"])
     Base.metadata.create_all(engine)
-    _ensure_aadhaar_columns(engine)
+    _ensure_schema_columns(engine)
     session_factory = scoped_session(sessionmaker(bind=engine, autoflush=False))
 
     # Seed initial demo data if database is empty (skip only if explicitly disabled)
@@ -312,6 +324,86 @@ def create_app(test_config=None):
         g.db.commit()
         return jsonify({"user": user.to_private_dict()})
 
+    @app.post("/api/auth/forgot-password")
+    def forgot_password():
+        data = request.get_json(silent=True) or {}
+        identifier = (data.get("identifier") or data.get("email") or "").strip()
+        if not identifier:
+            return jsonify({"error": "Enter your registered email, mobile number, or Student ID."}), 400
+        user = (
+            g.db.query(User)
+            .filter(
+                or_(
+                    func.lower(User.email) == identifier.lower(),
+                    User.phone == identifier,
+                    func.upper(User.student_id_number) == identifier.upper(),
+                )
+            )
+            .first()
+        )
+        if not user:
+            return jsonify({"error": "No account found matching that email, mobile, or Student ID."}), 404
+        code = f"{random.randint(100000, 999999)}"
+        user.reset_code = code
+        user.reset_code_expires_at = datetime.utcnow() + timedelta(minutes=15)
+        g.db.commit()
+        return jsonify(
+            {
+                "message": f"Password reset OTP sent to {user.email} and {user.phone}.",
+                "demo_reset_code": code,
+                "email": user.email,
+                "phone": user.phone,
+                "expires_in_minutes": 15,
+            }
+        )
+
+    @app.post("/api/auth/reset-password")
+    def reset_password():
+        data = request.get_json(silent=True) or {}
+        identifier = (data.get("identifier") or data.get("email") or "").strip()
+        code = (data.get("code") or "").strip()
+        new_password = data.get("new_password") or ""
+        if not identifier or not code or len(new_password) < 6:
+            return jsonify({"error": "Identifier, reset code, and new password (min 6 chars) are required."}), 400
+        user = (
+            g.db.query(User)
+            .filter(
+                or_(
+                    func.lower(User.email) == identifier.lower(),
+                    User.phone == identifier,
+                    func.upper(User.student_id_number) == identifier.upper(),
+                )
+            )
+            .first()
+        )
+        if (
+            not user
+            or not user.reset_code
+            or not user.reset_code_expires_at
+            or datetime.utcnow() > user.reset_code_expires_at
+            or code != user.reset_code
+        ):
+            return jsonify({"error": "Invalid or expired password reset OTP."}), 400
+        user.password_hash = hash_password(new_password)
+        user.reset_code = ""
+        user.reset_code_expires_at = None
+        g.db.commit()
+        return jsonify({"message": "Password reset successfully. You can now sign in."})
+
+    @app.post("/api/auth/change-password")
+    @login_required
+    def change_password():
+        data = request.get_json(silent=True) or {}
+        current_password = data.get("current_password") or ""
+        new_password = data.get("new_password") or ""
+        if not verify_password(g.current_user.password_hash, current_password):
+            return jsonify({"error": "Current password is incorrect."}), 400
+        if len(new_password) < 6:
+            return jsonify({"error": "New password must be at least 6 characters."}), 400
+        g.current_user.password_hash = hash_password(new_password)
+        g.db.commit()
+        return jsonify({"message": "Password updated successfully."})
+
     # -------------------- Verification (OTP, Email, Aadhaar, Student ID) --------------------
 
     def maybe_auto_verify_user(user: User):
@@ -499,7 +591,7 @@ def create_app(test_config=None):
         cats = g.db.query(Category).order_by(Category.name.asc()).all()
         counts = dict(
             g.db.query(Item.category_id, func.count(Item.id))
-            .filter(Item.availability_status != "removed")
+            .filter(Item.availability_status != "removed", Item.approval_status == "approved")
             .group_by(Item.category_id)
             .all()
         )
@@ -570,6 +662,13 @@ def create_app(test_config=None):
         sort = request.args.get("sort") or "newest"
 
         query = g.db.query(Item).filter(Item.availability_status != "removed")
+        current = load_user_from_header()
+        if owner_id:
+            query = query.filter(Item.owner_id == owner_id)
+            if not current or (current.id != owner_id and current.role != "admin"):
+                query = query.filter(Item.approval_status == "approved")
+        elif not current or current.role != "admin":
+            query = query.filter(Item.approval_status == "approved")
         if q:
             like = f"%{q}%"
             query = query.filter(
@@ -585,8 +684,6 @@ def create_app(test_config=None):
             query = query.filter(Item.daily_price >= min_price)
         if max_price is not None:
             query = query.filter(Item.daily_price <= max_price)
-        if owner_id:
-            query = query.filter(Item.owner_id == owner_id)
 
         if sort == "price_asc":
             query = query.order_by(Item.daily_price.asc())
@@ -605,6 +702,11 @@ def create_app(test_config=None):
         item = g.db.get(Item, item_id)
         if not item or item.availability_status == "removed":
             return jsonify({"error": "Item not found."}), 404
+        current = load_user_from_header()
+        if item.approval_status != "approved" and (
+            not current or (current.id != item.owner_id and current.role != "admin")
+        ):
+            return jsonify({"error": "Item is pending admin approval."}), 404
         reviews = (
             g.db.query(Review)
             .filter(Review.item_id == item_id, Review.review_type == "renter_to_item")
@@ -663,6 +765,7 @@ def create_app(test_config=None):
         if not images:
             images = ["/uploads/demo-laptop.svg"]
 
+        is_admin = g.current_user.role == "admin"
         item = Item(
             owner_id=g.current_user.id,
             category_id=int(category_id),
@@ -672,10 +775,21 @@ def create_app(test_config=None):
             security_deposit=security_deposit,
             condition_status=condition_status,
             availability_status="available",
+            approval_status="approved" if is_admin else "pending",
+            approved_at=datetime.utcnow() if is_admin else None,
             pickup_location=pickup_location or g.current_user.institution_info or "Campus Pickup Point",
             images_json=json.dumps(images),
         )
         g.db.add(item)
+        g.db.flush()
+        if not is_admin:
+            notify(
+                g.current_user.id,
+                "system",
+                "Listing Submitted for Admin Approval",
+                f"Your item '{item.name}' was submitted and will appear publicly once confirmed by an admin.",
+                "/listings",
+            )
         g.db.commit()
         return jsonify({"item": item.to_dict()}), 201
 
@@ -783,6 +897,8 @@ def create_app(test_config=None):
         item = g.db.get(Item, int(item_id))
         if not item or item.availability_status == "removed":
             return jsonify({"error": "Item not found."}), 404
+        if item.approval_status != "approved":
+            return jsonify({"error": "This item is awaiting admin approval and cannot be booked yet."}), 400
         if item.owner_id == g.current_user.id:
             return jsonify({"error": "You cannot rent your own listed item."}), 400
         if item.availability_status == "unavailable":
@@ -1362,11 +1478,23 @@ def create_app(test_config=None):
             .filter(User.role == "student", User.account_status == "verified")
             .count()
         )
+        aadhaar_verified_users = (
+            g.db.query(User)
+            .filter(User.role == "student", User.aadhaar_verified == True)
+            .count()
+        )
         pending_verifications = (
             g.db.query(User).filter(User.student_id_status == "pending").count()
         )
         items_active = (
-            g.db.query(Item).filter(Item.availability_status != "removed").count()
+            g.db.query(Item)
+            .filter(Item.availability_status != "removed", Item.approval_status == "approved")
+            .count()
+        )
+        pending_item_approvals = (
+            g.db.query(Item)
+            .filter(Item.availability_status != "removed", Item.approval_status == "pending")
+            .count()
         )
         rentals_total = g.db.query(RentalRequest).count()
         rentals_active = (
@@ -1383,19 +1511,63 @@ def create_app(test_config=None):
             .filter(Transaction.txn_type == "rental_payment")
             .scalar()
         )
+        held_deposits = (
+            g.db.query(func.coalesce(func.sum(Transaction.amount), 0.0))
+            .filter(Transaction.txn_type == "deposit_hold", Transaction.status == "held")
+            .scalar()
+        )
+
+        # Visualization breakdowns
+        rental_rows = (
+            g.db.query(RentalRequest.status, func.count(RentalRequest.id))
+            .group_by(RentalRequest.status)
+            .all()
+        )
+        rental_breakdown = {st: cnt for st, cnt in rental_rows}
+
+        cat_rows = (
+            g.db.query(Category.name, func.count(Item.id))
+            .outerjoin(
+                Item,
+                (Item.category_id == Category.id) & (Item.availability_status != "removed"),
+            )
+            .group_by(Category.id, Category.name)
+            .order_by(Category.name.asc())
+            .all()
+        )
+        category_breakdown = [{"name": name, "count": cnt} for name, cnt in cat_rows]
+
         return jsonify(
             {
                 "metrics": {
                     "users_total": users_total,
                     "users_verified": users_verified,
+                    "aadhaar_verified_users": aadhaar_verified_users,
                     "pending_verifications": pending_verifications,
                     "items_active": items_active,
+                    "pending_item_approvals": pending_item_approvals,
                     "rentals_total": rentals_total,
                     "rentals_active": rentals_active,
                     "open_disputes": open_disputes,
                     "open_reports": open_reports,
                     "total_rental_volume": round(float(total_volume or 0), 2),
-                }
+                    "held_deposits": round(float(held_deposits or 0), 2),
+                },
+                "charts": {
+                    "rental_breakdown": rental_breakdown,
+                    "category_breakdown": category_breakdown,
+                    "verification_funnel": {
+                        "total_students": users_total,
+                        "email_verified": g.db.query(User)
+                        .filter(User.role == "student", User.email_verified == True)
+                        .count(),
+                        "phone_verified": g.db.query(User)
+                        .filter(User.role == "student", User.phone_verified == True)
+                        .count(),
+                        "aadhaar_verified": aadhaar_verified_users,
+                        "fully_verified": users_verified,
+                    },
+                },
             }
         )
 
@@ -1404,6 +1576,47 @@ def create_app(test_config=None):
     def admin_list_users():
         users = g.db.query(User).order_by(User.created_at.desc()).all()
         return jsonify({"users": [u.to_private_dict() for u in users]})
+
+    @app.get("/api/admin/users/<int:user_id>")
+    @admin_required
+    def admin_get_user_detail(user_id):
+        user = g.db.get(User, user_id)
+        if not user:
+            return jsonify({"error": "User not found."}), 404
+        user_items = (
+            g.db.query(Item)
+            .filter(Item.owner_id == user_id, Item.availability_status != "removed")
+            .order_by(Item.created_at.desc())
+            .all()
+        )
+        user_rentals = (
+            g.db.query(RentalRequest)
+            .filter(or_(RentalRequest.renter_id == user_id, RentalRequest.owner_id == user_id))
+            .order_by(RentalRequest.created_at.desc())
+            .all()
+        )
+        user_txns = (
+            g.db.query(Transaction)
+            .filter(or_(Transaction.payer_id == user_id, Transaction.payee_id == user_id))
+            .order_by(Transaction.created_at.desc())
+            .limit(25)
+            .all()
+        )
+        user_disputes = (
+            g.db.query(Dispute)
+            .filter(or_(Dispute.reporter_id == user_id, Dispute.against_user_id == user_id))
+            .order_by(Dispute.created_at.desc())
+            .all()
+        )
+        return jsonify(
+            {
+                "user": user.to_private_dict(),
+                "items": [i.to_dict() for i in user_items],
+                "rentals": [r.to_dict() for r in user_rentals],
+                "transactions": [t.to_dict() for t in user_txns],
+                "disputes": [d.to_dict() for d in user_disputes],
+            }
+        )
 
     @app.patch("/api/admin/users/<int:user_id>")
     @admin_required
@@ -1485,14 +1698,38 @@ def create_app(test_config=None):
             return jsonify({"error": "Item not found."}), 404
         data = request.get_json(silent=True) or {}
         action = data.get("action")
-        if action == "remove":
+        note = (data.get("note") or "").strip()
+        if action == "approve":
+            item.approval_status = "approved"
+            item.approval_note = note or "Approved for student marketplace"
+            item.approved_at = datetime.utcnow()
+            if item.availability_status == "removed":
+                item.availability_status = "available"
+            notify(
+                item.owner_id,
+                "system",
+                "Rental Listing Approved",
+                f"Your rental listing '{item.name}' has been confirmed and approved by Admin! Students can now rent it.",
+                "/listings",
+            )
+        elif action == "reject":
+            item.approval_status = "rejected"
+            item.approval_note = note or "Listing did not meet platform guidelines."
+            notify(
+                item.owner_id,
+                "system",
+                "Rental Listing Rejected",
+                f"Your listing '{item.name}' was rejected by Admin: {item.approval_note}",
+                "/listings",
+            )
+        elif action == "remove":
             item.availability_status = "removed"
             notify(
                 item.owner_id,
                 "system",
                 "Listing Removed by Admin",
                 f"Your listing '{item.name}' was removed by platform moderation.",
-                "/my-listings",
+                "/listings",
             )
         elif action == "restore":
             item.availability_status = "available"

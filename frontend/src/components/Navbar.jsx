@@ -9,33 +9,48 @@ export default function Navbar({
   onMarkAllRead,
   onLogout,
 }) {
-  const navItems = [
-    { id: "browse", label: "Browse Items", icon: "bi-grid" },
-  ];
+  const isAdmin = user?.role === "admin";
 
-  if (user) {
-    navItems.push(
-      { id: "listings", label: "My Listings", icon: "bi-box-seam" },
-      { id: "rentals", label: "Rentals & History", icon: "bi-arrow-left-right" },
-      { id: "messages", label: "Messages", icon: "bi-chat-dots" },
-      { id: "verification", label: "Verification", icon: "bi-shield-check" }
-    );
-    if (user.role === "admin") {
-      navItems.push({ id: "admin", label: "Admin Panel", icon: "bi-speedometer2" });
-    }
-  }
+  // Separate User Page vs Admin Page navigation
+  const navItems = isAdmin
+    ? [
+        { id: "admin", label: "Admin Console", icon: "bi-speedometer2" },
+        { id: "browse", label: "Marketplace Preview", icon: "bi-grid" },
+        { id: "profile", label: "Admin Profile", icon: "bi-person-gear" },
+      ]
+    : [
+        { id: "browse", label: "Browse Items", icon: "bi-grid" },
+        ...(user
+          ? [
+              { id: "listings", label: "My Listings", icon: "bi-box-seam" },
+              { id: "rentals", label: "Rentals & History", icon: "bi-arrow-left-right" },
+              { id: "messages", label: "Messages", icon: "bi-chat-dots" },
+              { id: "verification", label: "Verification & Aadhaar", icon: "bi-shield-check" },
+              { id: "profile", label: "My Profile", icon: "bi-person-circle" },
+            ]
+          : []),
+      ];
 
   return (
-    <nav className="navbar navbar-expand-lg navbar-dark bg-dark sticky-top shadow-sm">
-      <div className="container">
+    <nav
+      className={`navbar navbar-expand-lg navbar-dark sticky-top shadow-sm ${
+        isAdmin ? "bg-dark border-bottom border-primary" : "bg-dark"
+      }`}
+    >
+      <div className="container-fluid container-xxl">
         <button
-          className="navbar-brand btn btn-link text-decoration-none fw-bold d-flex align-items-center gap-2 p-0"
-          onClick={() => setActiveTab("browse")}
+          className="navbar-brand btn btn-link text-decoration-none fw-bold d-flex align-items-center gap-2 p-0 text-start"
+          onClick={() => setActiveTab(isAdmin ? "admin" : "browse")}
         >
-          <span className="badge bg-primary rounded-3 p-2">
-            <i className="bi bi-repeat"></i>
+          <span className={`badge rounded-3 p-2 ${isAdmin ? "bg-warning text-dark" : "bg-primary"}`}>
+            <i className={`bi ${isAdmin ? "bi-shield-lock" : "bi-repeat"}`}></i>
           </span>
-          <span>RentMate</span>
+          <span className="d-flex flex-column lh-sm">
+            <span>RentMate</span>
+            <small className="fw-normal text-secondary" style={{ fontSize: "0.7rem" }}>
+              Student Rental Sharing Platform
+            </small>
+          </span>
         </button>
 
         <button
@@ -52,7 +67,7 @@ export default function Navbar({
             {navItems.map((item) => (
               <li className="nav-item" key={item.id}>
                 <button
-                  className={`nav-link btn btn-link px-3 rounded-2 ${
+                  className={`nav-link btn btn-link px-3 rounded-2 text-start ${
                     activeTab === item.id ? "active bg-primary text-white fw-semibold" : "text-light"
                   }`}
                   onClick={() => setActiveTab(item.id)}
@@ -72,7 +87,6 @@ export default function Navbar({
           <div className="d-flex align-items-center gap-2">
             {user ? (
               <>
-                {/* Notifications dropdown */}
                 <div className="dropdown">
                   <button
                     className="btn btn-outline-light btn-sm position-relative"
@@ -113,6 +127,7 @@ export default function Navbar({
                               if (n.link === "/rentals") setActiveTab("rentals");
                               else if (n.link === "/messages") setActiveTab("messages");
                               else if (n.link === "/verification") setActiveTab("verification");
+                              else if (n.link === "/listings") setActiveTab("listings");
                             }}
                           >
                             <div className="d-flex justify-content-between align-items-center">
@@ -129,16 +144,22 @@ export default function Navbar({
                   </div>
                 </div>
 
-                <div className="text-light small d-none d-xl-flex align-items-center gap-2 ms-1">
+                <button
+                  type="button"
+                  className="btn btn-link text-decoration-none text-light small d-none d-xl-flex align-items-center gap-2 ms-1 p-0"
+                  onClick={() => setActiveTab("profile")}
+                >
                   <span>{user.full_name}</span>
-                  {user.account_status === "verified" ? (
+                  {isAdmin ? (
+                    <span className="badge bg-warning text-dark">Admin</span>
+                  ) : user.account_status === "verified" ? (
                     <span className="badge bg-success">
                       <i className="bi bi-patch-check-fill me-1"></i>Verified
                     </span>
                   ) : (
                     <span className="badge bg-warning text-dark">Pending</span>
                   )}
-                </div>
+                </button>
 
                 <button className="btn btn-outline-light btn-sm" onClick={onLogout}>
                   <i className="bi bi-box-arrow-right me-1"></i>Logout

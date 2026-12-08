@@ -53,7 +53,7 @@ export default function BrowsePage({
         <div className="row align-items-center g-4">
           <div className="col-lg-8">
             <span className="badge bg-light text-primary fw-semibold mb-2 px-3 py-2 rounded-pill">
-              Peer-to-Peer Student Rental Ecosystem
+              RentMate - Student Rental Sharing Platform
             </span>
             <h1 className="display-6 fw-bold mb-2">
               Rent Essential Gear From Verified Students
