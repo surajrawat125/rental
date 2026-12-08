@@ -1,8 +1,8 @@
 # PROJECT REPORT ON
 # "RentMate - Student Rental Sharing Platform"
 
+**Submitted By:** Suraj  
 **Live Deployment:** https://rentmate-rental.vercel.app  
-**Source Repository:** https://github.com/surajrawat125/rental  
 **Academic Year:** 2026–2027  
 
 ---
